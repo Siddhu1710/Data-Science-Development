@@ -1,0 +1,112 @@
+---
+title: "week 8"
+author: "Sid"
+date: "2026-11-18"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required packages
+library(caret)
+library(ggplot2)
+library(e1071)
+library(kernlab)
+library(randomForest)
+library(lattice)
+if (interactive()) View(data.frame(Packages = c("caret", "ggplot2", "e1071", "kernlab", "randomForest")))
+```
+
+```{r}
+# (a) & (b) Load and examine power dataset
+df <- read.csv("power.csv", stringsAsFactors = TRUE)
+summary(df)
+str(df)
+if (interactive()) View(head(df, 20))
+```
+
+```{r}
+# (c) & (d) Create train/test split and 5-fold cross-validation control
+set.seed(123)
+trainIndex <- createDataPartition(df$power, p = 0.75, list = FALSE)
+dfTr <- df[trainIndex, ]
+dfTe <- df[-trainIndex, ]
+
+ctrl <- trainControl(method = "cv", number = 5)
+if (interactive()) View(data.frame(TrainRows = nrow(dfTr), TestRows = nrow(dfTe)))
+```
+
+```{r}
+# (e) Fit standard linear regression model
+set.seed(123)
+lmModel <- train(power ~ ., data = dfTr, method = "lm", trControl = ctrl)
+print(lmModel)
+if (interactive()) View(lmModel$results)
+```
+
+```{r}
+# (f) Fit and tune polynomial SVM model
+set.seed(123)
+gridPoly <- expand.grid(C = c(0.1, 1, 10), scale = c(0.01, 0.1), degree = c(2))
+polyModel <- train(power ~ ., data = dfTr, method = "svmPoly", trControl = ctrl, tuneGrid = gridPoly)
+print(polyModel)
+plot(polyModel)
+if (interactive()) View(polyModel$results)
+```
+
+```{r}
+# (g) & (h) Fit and tune kNN model with different preProcessing options
+set.seed(123)
+knnNone <- train(power ~ ., data = dfTr, method = "knn", trControl = ctrl, tuneLength = 10)
+
+set.seed(123)
+knnRange <- train(power ~ ., data = dfTr, method = "knn", trControl = ctrl, tuneLength = 10, preProcess = c("range"))
+
+set.seed(123)
+knnScale <- train(power ~ ., data = dfTr, method = "knn", trControl = ctrl, tuneLength = 10, preProcess = c("center", "scale"))
+
+print(knnNone)
+print(knnRange)
+print(knnScale)
+if (interactive()) View(knnScale$results)
+```
+
+```{r}
+# (h) Fit and tune Random Forest model
+set.seed(123)
+nvar <- ncol(dfTr) - 1
+rfModel <- train(power ~ ., data = dfTr, method = "rf", tuneLength = 10, trControl = ctrl, ntree = 100)
+print(rfModel)
+plot(rfModel)
+if (interactive()) View(rfModel$results)
+```
+
+```{r}
+# (i) Visualise confidence intervals for all trained models
+modelResamples <- resamples(list(
+  Linear = lmModel,
+  PolySVM = polyModel,
+  KNN_Scale = knnScale,
+  RandomForest = rfModel
+))
+summary(modelResamples)
+dotplot(modelResamples, conf.level = 0.95)
+if (interactive()) View(as.data.frame(modelResamples$values))
+```
+
+```{r}
+# (j) Evaluate all models on the test set and compare performance
+predLM   <- predict(lmModel, dfTe)
+predPoly <- predict(polyModel, dfTe)
+predKNN  <- predict(knnScale, dfTe)
+predRF   <- predict(rfModel, dfTe)
+
+evalResults <- rbind(
+  Linear       = postResample(predLM, dfTe$power),
+  PolySVM      = postResample(predPoly, dfTe$power),
+  KNN_Scaled   = postResample(predKNN, dfTe$power),
+  RandomForest = postResample(predRF, dfTe$power)
+)
+print(evalResults)
+if (interactive()) View(evalResults)
+```

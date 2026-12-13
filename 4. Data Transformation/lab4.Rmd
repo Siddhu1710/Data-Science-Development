@@ -1,0 +1,214 @@
+---
+title: "lab4"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required libraries
+library(dplyr)
+library(stringr)
+if (interactive()) View(data.frame(Packages = c("dplyr", "stringr")))
+```
+
+```{r}
+# Load events3 and apply
+events <- read.csv("events3.csv", stringsAsFactors = TRUE)
+apply(events, MARGIN = 2, FUN = class)
+unlist(lapply(events, class))
+sapply(events, class)
+if (interactive()) View(events)
+```
+
+```{r}
+# Test stringr replacement
+str_replace_all("CMM535 is grate", "ate", "eat")
+summary(events)
+if (interactive()) View(head(events, 20))
+```
+
+```{r}
+# Ex1: Clean Sport column
+table(events$Sport)
+x <- events$Sport
+x <- tolower(x)
+x <- as.factor(x)
+table(x)
+events$Sport <- x
+if (interactive()) View(as.data.frame(table(events$Sport)))
+```
+
+```{r}
+# Ex2: Clean Rain column
+str(events$Rain)
+x <- events$Rain
+x <- str_remove_all(x, "mm")
+x <- as.numeric(x)
+summary(x)
+events$Rain <- x
+if (interactive()) View(head(events["Rain"], 20))
+```
+
+```{r}
+# Ex3: Clean Sales currency
+convertCurrency <- function(str) {
+  str <- as.character(str)
+  str <- str_remove_all(str, "[£$€,]")
+  as.numeric(str)
+}
+x <- sapply(events$Sales, convertCurrency)
+summary(x)
+events$Sales <- x
+if (interactive()) View(head(events["Sales"], 20))
+```
+
+```{r}
+# Ex4: Clean Visitors ranges
+processVisitors <- function(str) {
+  str <- as.character(str)
+  if (str_detect(str, "-")) {
+    parts <- unlist(str_split(str, "-"))
+    parts <- as.numeric(parts)
+    str <- (parts[1] + parts[2]) / 2
+  }
+  chars <- "[><~]"
+  if (str_detect(as.character(str), chars)) {
+    str <- str_remove(as.character(str), chars)
+  }
+  as.numeric(str)
+}
+v <- sapply(events$Visitors, processVisitors)
+summary(v)
+events$Visitors <- v
+if (interactive()) View(head(events["Visitors"], 20))
+```
+
+```{r}
+# Ex5: Clean Hours column
+processHours <- function(str) {
+  str <- tolower(as.character(str))
+  if (str_detect(str, "min")) {
+    str <- str_replace(str, "min", "")
+    parts <- as.numeric(unlist(str_split(str, "hr")))
+    str <- as.character(parts[1] + parts[2] / 60)
+  }
+  str <- str_remove_all(str, "[:alpha:]")
+  as.numeric(str)
+}
+h <- sapply(events$Hours, processHours)
+summary(h)
+events$Hours <- h
+if (interactive()) View(head(events, 20))
+```
+
+```{r}
+# Convert dates to POSIXct
+dates <- read.csv("dates.csv")
+pct <- intToUtf8(37)
+f_d1 <- paste0(pct, "d/", pct, "m/", pct, "Y")
+f_d2 <- paste0(pct, "B ", pct, "d ", pct, "Y")
+f_t1 <- paste0(pct, "H:", pct, "M:", pct, "S")
+f_t2 <- paste0(pct, "I:", pct, "M", pct, "p")
+
+dates$date1 <- as.POSIXct(strptime(dates$c1, f_d1))
+dates$date2 <- as.POSIXct(strptime(dates$c3, f_d2))
+dates$time1 <- as.POSIXct(strptime(dates$c2, f_t1))
+dates$time2 <- as.POSIXct(strptime(dates$c4, f_t2))
+head(dates)
+if (interactive()) View(dates)
+```
+
+```{r}
+# Combine date and time
+processDateTime <- function(d, t, d_format, t_format) {
+  d <- as.character(d)
+  t <- as.character(t)
+  as.POSIXct(strptime(paste(d, t), paste(d_format, t_format)))
+}
+dates$datetime1 <- processDateTime(dates$c1, dates$c2, f_d1, f_t1)
+dates$datetime2 <- processDateTime(dates$c3, dates$c4, f_d2, f_t2)
+head(dates[, c("datetime1", "datetime2")])
+if (interactive()) View(dates)
+```
+
+```{r}
+# Extract date components
+dates$Year     <- strftime(dates$datetime1, paste0(pct, "Y"))
+dates$Year2    <- strftime(dates$datetime1, paste0(pct, "y"))
+dates$Weekday1 <- strftime(dates$datetime1, paste0(pct, "a"))
+dates$Weekday2 <- strftime(dates$datetime1, paste0(pct, "A"))
+dates$Month    <- strftime(dates$datetime1, paste0(pct, "b"))
+head(dates[, c("Year", "Year2", "Weekday1", "Weekday2", "Month")])
+if (interactive()) View(dates)
+```
+
+---
+
+# Players Dataset Exercises
+
+```{r}
+# Players: Split Name column
+players <- read.csv("players.csv", stringsAsFactors = TRUE)
+name_parts <- str_split_fixed(as.character(players$Name), " ", 2)
+players$Firstname <- name_parts[, 1]
+players$Surname   <- name_parts[, 2]
+head(players[, c("Name", "Firstname", "Surname")])
+if (interactive()) View(head(players, 20))
+```
+
+```{r warning=FALSE}
+# Players: Age and PreferredSide
+players$Age <- as.numeric(str_extract(as.character(players$Age), "[0-9.]+"))
+players$PreferredSide <- as.factor(str_to_title(str_trim(as.character(players$PreferredSide))))
+table(players$PreferredSide)
+barplot(table(players$PreferredSide), main = "Preferred Side", col = "skyblue")
+if (interactive()) View(head(players[, c("Age", "PreferredSide")], 20))
+```
+
+```{r}
+# Players: BestFoot and IntlRep
+bf <- toupper(str_trim(as.character(players$BestFoot)))
+players$BestFoot <- as.factor(ifelse(str_sub(bf, 1, 1) == "L", "Left", "Right"))
+players$IntlRep  <- str_count(as.character(players$IntlRep), fixed("*"))
+table(players$BestFoot)
+summary(players$IntlRep)
+if (interactive()) View(head(players[, c("BestFoot", "IntlRep")], 20))
+```
+
+```{r}
+# Players: Weight and Height
+convWeight <- function(s) {
+  nums <- as.numeric(unlist(str_extract_all(as.character(s), "[0-9.]+")))
+  if (length(nums) >= 2) return(nums[1] * 14 + nums[2])
+  if (length(nums) == 1) return(nums[1] * 14)
+  return(NA_real_)
+}
+convHeight <- function(s) {
+  nums <- as.numeric(unlist(str_extract_all(as.character(s), "[0-9.]+")))
+  if (length(nums) >= 2) return(nums[1] * 12 + nums[2])
+  if (length(nums) == 1) return(nums[1] * 12)
+  return(NA_real_)
+}
+players$WeightLbs <- sapply(players$Weight, convWeight)
+players$HeightIn  <- sapply(players$Height, convHeight)
+summary(players[, c("WeightLbs", "HeightIn")])
+if (interactive()) View(head(players[, c("Weight", "WeightLbs", "Height", "HeightIn")], 20))
+```
+
+```{r}
+# Players: Wage and Value
+convMoney <- function(s) {
+  s <- toupper(as.character(s))
+  num <- as.numeric(str_extract(s, "[0-9.]+"))
+  if (is.na(num)) return(0)
+  if (str_detect(s, "M")) return(num * 1e6)
+  if (str_detect(s, "K")) return(num * 1e3)
+  return(num)
+}
+players$WageNum  <- sapply(players$Wage, convMoney)
+players$ValueNum <- sapply(players$Value, convMoney)
+summary(players[, c("WageNum", "ValueNum")])
+if (interactive()) View(players)
+```

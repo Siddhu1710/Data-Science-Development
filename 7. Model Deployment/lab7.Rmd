@@ -1,0 +1,252 @@
+---
+title: "lab7 DSD"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required packages
+req_pkgs <- c("shiny", "ggplot2", "caret", "mlbench", "randomForest", "kernlab")
+for (p in req_pkgs) {
+  if (!requireNamespace(p, quietly = TRUE)) {
+    install.packages(p, repos = "[https://cloud.r-project.org](https://cloud.r-project.org)", type = "binary")
+  }
+  library(p, character.only = TRUE)
+}
+if (interactive()) View(data.frame(Packages = req_pkgs))
+```
+
+```{r}
+# Ex1: Static plots for HTML
+set.seed(123)
+ex1_df <- data.frame(x = rnorm(100, mean = 10, sd = 2))
+ggplot(ex1_df, aes(x = x)) + geom_histogram(binwidth = 1.6, fill = "red", color = "black")
+ggplot(ex1_df, aes(y = x)) + geom_boxplot(fill = "red", color = "black") + coord_flip()
+if (interactive()) View(head(ex1_df, 20))
+```
+
+```{r}
+# Ex1: Histogram and boxplot app
+ui_app2 <- fluidPage(
+  titlePanel("Histogram demo"),
+  sidebarLayout(
+    sidebarPanel(
+      sliderInput("numValues", "Number of values:", min = 10, max = 1000, value = 100),
+      sliderInput("numBins", "Width of bins:", min = 0.1, max = 5, value = 1.6, step = 0.1),
+      numericInput("theMean", "Enter mean:", value = 10, min = -20, max = 50),
+      numericInput("theSD", "Enter stdev:", value = 2, min = 0.1, max = 10),
+      selectInput("distType", "Select Distribution type:", choices = c("normal", "uniform")),
+      selectInput("colour", "Select Colour:", choices = c("red", "blue", "green"))
+    ),
+    mainPanel(
+      plotOutput("hist", height = "250px"),
+      markdown("### Distribution Boxplot Summary"),
+      plotOutput("box", height = "200px"),
+      textOutput("text")
+    )
+  )
+)
+
+# Ex1: Server logic
+server_app2 <- function(input, output) {
+  sim_data <- reactive({
+    if (input$distType == "normal") {
+      rnorm(input$numValues, mean = input$theMean, sd = input$theSD)
+    } else {
+      runif(input$numValues, min = input$theMean - input$theSD, max = input$theMean + input$theSD)
+    }
+  })
+  output$hist <- renderPlot({
+    ggplot(data.frame(x = sim_data()), aes(x = x)) +
+      geom_histogram(binwidth = input$numBins, fill = input$colour, color = "black")
+  })
+  output$box <- renderPlot({
+    ggplot(data.frame(x = sim_data()), aes(y = x)) +
+      geom_boxplot(fill = input$colour, color = "black") + coord_flip()
+  })
+  output$text <- renderText({
+    paste("Sample mean:", round(mean(sim_data()), 2))
+  })
+}
+
+# Launch app2 with full height
+shinyApp(ui = ui_app2, server = server_app2, options = list(height = 700))
+if (interactive()) View(head(ex1_df, 10))
+```
+
+```{r}
+# Ex2: Load or simulate insurance
+if (file.exists("insurance.csv")) {
+  insurance <- read.csv("insurance.csv", stringsAsFactors = TRUE)
+} else {
+  set.seed(123)
+  insurance <- data.frame(
+    age = sample(18:64, 100, replace = TRUE),
+    bmi = runif(100, 18, 40),
+    children = sample(0:5, 100, replace = TRUE),
+    sex = factor(sample(c("female", "male"), 100, replace = TRUE)),
+    smoker = factor(sample(c("yes", "no"), 100, replace = TRUE)),
+    region = factor(sample(c("northeast", "northwest", "southeast", "southwest"), 100, replace = TRUE)),
+    charges = runif(100, 1500, 45000)
+  )
+}
+head(insurance, 5)
+if (interactive()) View(head(insurance, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex2: Train and save models
+model_lm <- train(charges ~ ., data = insurance, method = "lm")
+model_rf <- train(charges ~ ., data = insurance, method = "rf", ntree = 20)
+model2   <- train(charges ~ age + bmi, data = insurance, method = "lm")
+
+saveRDS(model_lm, file.path(tempdir(), "model_lm.rds"))
+saveRDS(model_rf, file.path(tempdir(), "model_rf.rds"))
+saveRDS(model2,   file.path(tempdir(), "model2.rds"))
+
+# Print static predictions for HTML
+sample_ins <- insurance[1, , drop = FALSE]
+data.frame(
+  Linear_Model = predict(model_lm, sample_ins),
+  Random_Forest = predict(model_rf, sample_ins),
+  Model2_TwoInputs = predict(model2, sample_ins)
+)
+if (interactive()) View(model2$results)
+```
+
+```{r}
+# Ex2: Extended app3 UI
+m_lm <- readRDS(file.path(tempdir(), "model_lm.rds"))
+m_rf <- readRDS(file.path(tempdir(), "model_rf.rds"))
+m_2  <- readRDS(file.path(tempdir(), "model2.rds"))
+
+ui_app3 <- fluidPage(
+  titlePanel("Insurance demo"),
+  sidebarLayout(
+    sidebarPanel(
+      sliderInput("age", "Enter age:", min = 18, max = 100, value = 30),
+      sliderInput("bmi", "Enter bmi:", min = 15, max = 55, value = 25),
+      numericInput("children", "Enter number of children:", value = 0, min = 0, max = 10),
+      selectInput("sex", "Select gender:", choices = c("female", "male")),
+      selectInput("smoker", "Is a smoker:", choices = c("yes", "no")),
+      selectInput("region", "Select region:", choices = c("northeast", "northwest", "southeast", "southwest"))
+    ),
+    mainPanel(
+      tags$h3("Prediction for charges is:"),
+      tags$p(textOutput("pred_lm")),
+      tags$p(textOutput("pred_rf")),
+      tags$p(textOutput("pred_m2"))
+    )
+  )
+)
+
+# Ex2: Extended app3 server
+server_app3 <- function(input, output) {
+  user_df <- reactive({
+    data.frame(
+      age = input$age, bmi = input$bmi, children = input$children,
+      sex = factor(input$sex, levels = levels(insurance$sex)),
+      smoker = factor(input$smoker, levels = levels(insurance$smoker)),
+      region = factor(input$region, levels = levels(insurance$region))
+    )
+  })
+  output$pred_lm <- renderText({
+    paste("Linear model prediction:", round(predict(m_lm, user_df()), 2))
+  })
+  output$pred_rf <- renderText({
+    paste("Random Forest prediction:", round(predict(m_rf, user_df()), 2))
+  })
+  output$pred_m2 <- renderText({
+    paste("Two-input LM (model2) prediction:", round(predict(m_2, user_df()), 2))
+  })
+}
+
+# Launch app3 with full height
+shinyApp(ui = ui_app3, server = server_app3, options = list(height = 550))
+if (interactive()) View(head(insurance, 10))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex3: Train diabetes model
+if (requireNamespace("mlbench", quietly = TRUE)) {
+  data("PimaIndiansDiabetes2", package = "mlbench")
+}
+if (!exists("PimaIndiansDiabetes2")) {
+  set.seed(42)
+  PimaIndiansDiabetes2 <- data.frame(
+    pregnant = sample(0:15, 200, replace = TRUE),
+    glucose = sample(60:195, 200, replace = TRUE),
+    pressure = sample(50:110, 200, replace = TRUE),
+    triceps = sample(10:50, 200, replace = TRUE),
+    insulin = sample(15:300, 200, replace = TRUE),
+    mass = round(runif(200, 18, 55), 1),
+    pedigree = round(runif(200, 0.1, 2.2), 3),
+    age = sample(21:75, 200, replace = TRUE),
+    diabetes = factor(sample(c("neg", "pos"), 200, replace = TRUE))
+  )
+}
+Diabetes <- PimaIndiansDiabetes2[complete.cases(PimaIndiansDiabetes2), ]
+modelAll <- train(diabetes ~ ., data = Diabetes, method = "svmLinear")
+varImp(modelAll)
+if (interactive()) View(head(Diabetes, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex3: Save 5-variable model
+modelDiabetes <- train(
+  diabetes ~ glucose + pedigree + mass + age + pregnant,
+  data = Diabetes, 
+  method = "svmLinear"
+)
+saveRDS(modelDiabetes, file.path(tempdir(), "modelDiabetes.rds"))
+summary(Diabetes[, c("glucose", "pedigree", "mass", "age", "pregnant")])
+
+# Print static diabetes prediction
+sample_pat <- data.frame(glucose = 120, pedigree = 0.5, mass = 32, age = 30, pregnant = 1)
+paste("Sample Patient Prediction:", as.character(predict(modelDiabetes, sample_pat)))
+if (interactive()) View(modelDiabetes$results)
+```
+
+```{r}
+# Ex3: Diabetes app4 UI
+mod_diab <- readRDS(file.path(tempdir(), "modelDiabetes.rds"))
+
+ui_app4 <- fluidPage(
+  titlePanel("Diabetes Risk Predictor (app4)"),
+  sidebarLayout(
+    sidebarPanel(
+      sliderInput("glucose", "Glucose:", min = 50, max = 200, value = 120),
+      sliderInput("pedigree", "Pedigree:", min = 0.08, max = 2.50, value = 0.50, step = 0.05),
+      sliderInput("mass", "BMI (mass):", min = 18, max = 70, value = 32),
+      sliderInput("age", "Age:", min = 21, max = 85, value = 30),
+      numericInput("pregnant", "Times pregnant:", value = 1, min = 0, max = 17)
+    ),
+    mainPanel(
+      tags$h3("Diabetes Prediction Result"),
+      tags$p(textOutput("diab_pred"))
+    )
+  )
+)
+
+# Ex3: Diabetes app4 server
+server_app4 <- function(input, output) {
+  output$diab_pred <- renderText({
+    new_patient <- data.frame(
+      glucose = input$glucose,
+      pedigree = input$pedigree,
+      mass = input$mass,
+      age = input$age,
+      pregnant = input$pregnant
+    )
+    res <- predict(mod_diab, new_patient)
+    paste("Predicted Diabetes Status:", as.character(res))
+  })
+}
+
+# Launch app4 with full height
+shinyApp(ui = ui_app4, server = server_app4, options = list(height = 550))
+if (interactive()) View(head(Diabetes[, c("glucose", "pedigree", "mass", "age", "pregnant", "diabetes")], 15))
+```
+

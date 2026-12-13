@@ -1,0 +1,206 @@
+---
+title: "lab3"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required libraries
+library(dplyr)
+library(Hmisc)
+library(caret)
+if (interactive()) View(data.frame(Packages = c("dplyr", "Hmisc", "caret")))
+```
+
+```{r}
+# Load and explore events1
+events <- read.csv("events1.csv", stringsAsFactors = TRUE)
+summary(events)
+colSums(is.na(events))
+sapply(events, function(x) length(unique(x)))
+if (interactive()) View(events)
+```
+
+```{r}
+# Check and remove columns
+nrow(events) == length(unique(events$EventID))
+nrow(events) == length(unique(events$Date))
+table(events$Company)
+table(events$Type, events$Music, events$Sport)
+events$EventID <- NULL
+events$Type <- NULL
+events$Company <- NULL
+if (interactive()) View(events)
+```
+
+```{r warning=FALSE}
+# Clean Temp Stars Rain
+events$Temp <- as.character(events$Temp)
+events$Temp[events$Temp == "unknown"] <- NA
+events$Temp <- as.numeric(events$Temp)
+events$Stars <- as.factor(events$Stars)
+events$Rain <- as.character(events$Rain)
+events$Rain[events$Rain == "none"] <- "0"
+events$Rain <- as.numeric(events$Rain)
+summary(events[, c("Temp", "Stars", "Rain")])
+if (interactive()) View(events[, c("Temp", "Stars", "Rain")])
+```
+
+```{r}
+# Clean SnowIce factor levels
+summary(events$SnowIce)
+levels(events$SnowIce) <- unique(c(levels(events$SnowIce), "No"))
+events$SnowIce[events$SnowIce == ""] <- "No"
+events$SnowIce[events$SnowIce == "neither"] <- "No"
+events$SnowIce <- droplevels(events$SnowIce)
+summary(events$SnowIce)
+if (interactive()) View(as.data.frame(table(events$SnowIce)))
+```
+
+```{r}
+# Clean Advert Music Sport
+levels(events$Advert) <- unique(c(levels(events$Advert), "No"))
+events$Advert[events$Advert == ""] <- "No"
+events$Advert <- droplevels(events$Advert)
+
+levels(events$Music) <- unique(c(levels(events$Music), "No"))
+events$Music[events$Music == ""] <- "No"
+events$Music <- droplevels(events$Music)
+
+events$Sport <- as.character(events$Sport)
+events$Sport[events$Sport == ""] <- "no"
+events$Sport <- as.factor(tolower(events$Sport))
+summary(events[, c("Advert", "Music", "Sport")])
+if (interactive()) View(events[, c("SnowIce", "Advert", "Music", "Sport")])
+```
+
+```{r}
+# Calculate SalesPerVisitor column
+events$SalesPerVisitor <- events$Sales / events$Visitors
+summary(events$SalesPerVisitor)
+if (interactive()) View(head(events[, c("Sales", "Visitors", "SalesPerVisitor")], 20))
+```
+
+```{r}
+# Standardise Visitors and Sales
+df2 <- dplyr::select(events, c("Visitors", "Sales"))
+standardise <- preProcess(df2, method = c("center", "scale"))
+df2_std <- predict(standardise, df2)
+summary(df2_std)
+sapply(df2_std, sd, na.rm = TRUE)
+if (interactive()) View(head(df2_std, 20))
+```
+
+```{r}
+# Normalise Visitors and Sales
+normalise <- preProcess(df2, method = c("range"))
+df2_norm <- predict(normalise, df2)
+summary(df2_norm)
+if (interactive()) View(head(df2_norm, 20))
+```
+
+```{r}
+# One-hot encode categories
+df3 <- dplyr::select(events, c("Day", "Advert", "Music"))
+ohe <- dummyVars(~ ., data = df3)
+df3_ohe <- data.frame(predict(ohe, df3))
+head(df3_ohe)
+if (interactive()) View(head(df3_ohe, 20))
+```
+
+```{r}
+# One-hot encode Date
+df4 <- dplyr::select(events, c("Date"))
+ohe_date <- dummyVars(~ ., data = df4)
+df4_ohe <- data.frame(predict(ohe_date, df4))
+ncol(df4_ohe)
+if (interactive()) View(df4_ohe[1:10, 1:5])
+```
+
+```{r}
+# Missing values complete.cases
+events2 <- read.csv("events2.csv", header = TRUE, stringsAsFactors = TRUE)
+events2_copy1 <- events2
+events2_copy2 <- events2
+apply(events2, 2, function(x) { return(sum(is.na(x))) })
+events2_clean <- events2[complete.cases(events2), ]
+events2_omit <- na.omit(events2)
+if (interactive()) View(events2_clean)
+```
+
+```{r}
+# Impute mean median random mode
+events2 <- read.csv("events2.csv", header = TRUE, stringsAsFactors = TRUE)
+events2$Temp <- impute(events2$Temp, mean)
+events2$Rain <- impute(events2$Rain, median)
+events2$Wind <- impute(events2$Wind, "random")
+stat_mode <- function(x) {
+  ux <- unique(na.omit(x))
+  ux[which.max(tabulate(match(x, ux)))]
+}
+events2$Music <- impute(events2$Music, stat_mode)
+summary(events2[, c("Temp", "Rain", "Wind", "Music")])
+if (interactive()) View(head(events2, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# KNN and Bagged imputation
+num_cols1 <- events2_copy1[, sapply(events2_copy1, is.numeric)]
+if (requireNamespace("RANN", quietly = TRUE)) {
+  knnImp <- preProcess(num_cols1, method = c("knnImpute"))
+  knnFilledEvents2 <- predict(knnImp, num_cols1)
+} else {
+  knnFilledEvents2 <- num_cols1
+}
+
+num_cols2 <- events2_copy2[, sapply(events2_copy2, is.numeric)]
+if (requireNamespace("ipred", quietly = TRUE)) {
+  bagImp <- preProcess(num_cols2, method = c("bagImpute"))
+  bagFilledEvents2 <- predict(bagImp, num_cols2)
+} else {
+  bagFilledEvents2 <- num_cols2
+}
+summary(bagFilledEvents2)
+if (interactive()) View(head(bagFilledEvents2, 20))
+```
+
+```{r}
+# Filter rows with conditions
+poorSales <- dplyr::filter(events, Sales < 5000)
+poorSalesOnPH <- dplyr::filter(events, Sales < 5000, Day == "PH")
+publichols <- dplyr::filter(events, Day == "PH")
+salesOf10000 <- dplyr::filter(events, Sales == 10000)
+salesNear10000 <- dplyr::filter(events, near(10000, Sales, tol = 500))
+greatEvent <- dplyr::filter(events, (Stars == "5" | Sales > 75000))
+head(salesNear10000)
+if (interactive()) View(greatEvent)
+```
+
+```{r}
+# Arrange and group_by summarise
+eventsBySales <- arrange(events, Sales)
+eventsByVisitors <- arrange(events, desc(Visitors))
+byDay <- group_by(events, Day)
+groupedStats <- dplyr::summarise(
+  byDay,
+  count = n(),
+  medianSales = mean(Sales, na.rm = TRUE),
+  averageVisitors = median(Visitors, na.rm = TRUE),
+  bestSales = max(Sales, na.rm = TRUE),
+  worstSales = min(Sales, na.rm = TRUE)
+)
+groupedStats
+if (interactive()) View(groupedStats)
+```
+
+```{r}
+# Optional Waterbase dataset check
+if (file.exists("Waterbase.csv")) {
+  waterbase <- read.csv("Waterbase.csv", stringsAsFactors = TRUE)
+  print(summary(waterbase))
+  if (interactive()) View(head(waterbase, 20))
+}
+```
+

@@ -1,0 +1,567 @@
+---
+title: "Prediction of CPU & GPU Prices"
+author: "Siddharth Bhalchandra Patil"
+date: "2026-12-09"
+output:
+  html_document:
+    number_sections: true
+---
+
+
+# Load libraries and data
+
+```{r message = FALSE, warning = FALSE}
+
+library(ggplot2)
+library(dplyr)
+library(Hmisc)
+library(caret)
+library(stringr)
+library(corrplot)
+library(leaps)
+library(e1071)
+library(kernlab)
+library(factoextra)
+library(knitr)
+```
+
+# 1 Introduction
+
+## 1.1 Problem definition
+
+For building a PC, one need various components like RAM, motherboard, graphic card and  many more. The prices for each component varies alot and nowadays the prices of RAM has reached at its peak as compared to before.So, building a budget friendly PC becomes difficult just by looking at the specification sheet alone.And also buyers and retailers find it harder to judge whether the price is fair or not from the specification sheet. Therefor, the coursework aims to build a regresion model that predicts a component's price from its technical specifications. In this, the dataset contains specification of CPU and GPU. These both are main components for building a PC as they both work as brain and heart of the Pc.
+
+
+## 1.2 Aim
+
+To evaluate,build  and deploy a regression model that predicts the price of a CPU or GPU from its specifications.
+
+## 1.3 Objectives
+
+-Cleaning the data and make it prepare for modelling.
+-To explore how each predictor relates to price.
+-Training and tuning Linear Regression, a radial SVM, Random Forest and kNN with repeated 10-fold CV.
+-Compare the model on a held-out test set and with 95% confidence intervals.
+-Re-train the best model on all the data and save it for deployment.
+
+
+## 1.4 Dataset
+
+This dataset contains 389 components and 11 variables which are core, clock speed, power draw,video memory, brand and vendor codes. price in GBP. This data is perfect fit for the regression model because it has continuous numeric target.It is a real market dataset. The predictors are very clear because they are measureable specification. 
+
+
+```{r}
+components = read.csv('pc_cpu_gpu_polished-v2.csv', stringsAsFactors = T)
+```
+
+# 2 Data Preparation
+
+## 2.1 Inspect the data
+
+```{r}
+
+str(components)
+dim(components)
+names(components)
+head(components) ; tail(components)
+summary(components)
+
+
+sapply(components, class)
+
+# count missing values in each column
+apply(components, 2, function(x){return(sum(is.na(x)))})
+```
+
+The dataset contains  389 rows and 11 columns and it has no missing values. The brand and vendor codes are stored as integer even though they are real categories
+
+## Remove redundant columns
+
+```{r}
+
+components$component_code = NULL     
+components$price_tier_code = NULL    
+```
+
+## Change data types
+
+```{r}
+
+components$cpu_brand_code = as.factor(components$cpu_brand_code)
+components$gpu_vendor_code = as.factor(components$gpu_vendor_code)
+
+
+levels(components$cpu_brand_code)
+levels(components$gpu_vendor_code)
+summary(components$cpu_brand_code)
+summary(components$gpu_vendor_code)
+```
+To prevent data leakage, 'component_code' and 'price_tier_code' these both columns were removed.
+
+
+
+## Find and remove bad rows
+
+```{r}
+
+placeholder = filter(components, cores == 2560, GHz == 1.75, watts == 170)
+placeholder
+
+
+components = filter(components, !(cores == 2560 & GHz == 1.75 & watts == 170))
+dim(components)
+```
+
+```{r}
+
+componentsByPrice = arrange(components, desc(price_gbp))
+head(componentsByPrice, 10)
+tail(componentsByPrice, 10)
+
+
+byCategory = group_by(components, category)
+groupedStats = summarise(byCategory,
+ count = n(),
+ mp= mean(price_gbp, na.rm=T),
+ medprice = median(price_gbp, na.rm=T),
+ maximumP = max(price_gbp, na.rm=T),
+ minimumP = min(price_gbp, na.rm=T)
+ )
+groupedStats
+```
+
+# 3 Cleaned data
+
+```{r}
+
+kable(components[1:6,], caption = "Table 1: The first 6 rows of the cleaned data")
+summary(components)
+```
+# 4 Data Exploration and Feature Selection
+
+## Target: price_gbp
+
+```{r}
+
+summary(components$price_gbp)
+mean(components$price_gbp)
+median(components$price_gbp)
+sd(components$price_gbp)
+mad(components$price_gbp)
+cat(min(components$price_gbp),"to",max(components$price_gbp),"range=",max(components$price_gbp)-min(components$price_gbp))
+IQR(components$price_gbp)
+skewness(components$price_gbp)
+kurtosis(components$price_gbp)
+```
+
+```{r}
+
+ggplot(data = components, aes(x = price_gbp)) +
+ geom_histogram(bins = 30, color = "darkred", fill = "red") +
+ labs(title = "Histogram of price_gbp")
+
+ggplot(data = components, aes(y = price_gbp)) +
+ geom_boxplot(color = "darkblue", fill = "blue" ,
+ outlier.color = "orange") +
+ labs(title = "Boxplot of price_gbp")
+```
+The large errors are expected on an expensice components. The skweness is 2.49 and kurtosis is 8.5 that's why the price is right skewed with high price outliers.
+
+## Numeric predictors
+
+```{r}
+
+R1 = sapply(components[c("cores","GHz","watts","vram_gb","price_gbp")], FUN = mean)
+R2 = sapply(components[c("cores","GHz","watts","vram_gb","price_gbp")], FUN = median)
+R3 = sapply(components[c("cores","GHz","watts","vram_gb","price_gbp")], FUN = sd)
+R4 = sapply(components[c("cores","GHz","watts","vram_gb","price_gbp")], FUN = min)
+R5 = sapply(components[c("cores","GHz","watts","vram_gb","price_gbp")], FUN = max)
+Table1 = rbind(means = R1, medians = R2, sd = R3, min = R4, max = R5)
+round(Table1, 2)
+```
+
+```{r}
+
+ggplot(data = components, aes(x = cores)) +
+ geom_histogram(bins = 30, color = "darkred", fill = "red") +
+ labs(title = "Histogram of cores")
+
+ggplot(data = components, aes(x = GHz)) +
+ geom_histogram(bins = 30, color = "darkred", fill = "red") +
+ labs(title = "Histogram of GHz")
+
+ggplot(data = components, aes(x = watts)) +
+ geom_histogram(bins = 30, color = "darkred", fill = "red") +
+ labs(title = "Histogram of watts")
+
+ggplot(data = components, aes(x = vram_gb)) +
+ geom_histogram(bins = 30, color = "darkred", fill = "red") +
+ labs(title = "Histogram of vram_gb")
+```
+
+Cores are ranging from 2 to 21760 and CPUs have only a few cores and GPUs have 1000's and due to this  the distribution splits into 2 groups.GHz is the most evenly spread variable. Watts and Vram_gb are both right skewed and vram_gb is zero for every CPU.
+
+
+## Categorical predictors
+
+```{r}
+
+t1 = table(components$category)
+t1
+cbind(Count = t1, Percentage = 100*round(prop.table(t1),3),
+ Cumulative = cumsum(t1), CumulativeProp = cumsum(prop.table(t1)))
+
+t2 = table(components$cpu_brand_code)
+cbind(Count = t2, Percentage = 100*round(prop.table(t2),3))
+
+t3 = table(components$gpu_vendor_code)
+cbind(Count = t3, Percentage = 100*round(prop.table(t3),3))
+```
+
+```{r}
+
+ggplot(data = components, aes(x = category, fill = category)) +
+ geom_bar(color = 'black')
+
+ggplot(data = components, aes(x = cpu_brand_code, fill = cpu_brand_code)) +
+ geom_bar(color = 'black')
+
+ggplot(data = components, aes(x = gpu_vendor_code, fill = gpu_vendor_code)) +
+ geom_bar(color = 'black')
+```
+The CPU brand splits 100/100 and GPU vendors by 94/85  so the classes are roughly balanced- 52.8% CPU and 47.2% GPU.
+
+## Two categorical variables
+
+```{r}
+
+table(components$category, components$cpu_brand_code)
+table(components$category, components$gpu_vendor_code)
+
+ggplot(data = components, aes(x = category, fill = cpu_brand_code)) +
+ geom_bar(position = "dodge")
+
+chisq.test(components$category, components$cpu_brand_code)
+chisq.test(components$category, components$gpu_vendor_code)
+```
+
+ Chi-squared tests give values of  X² = 379 with p < 2.2e-16  
+
+
+## Price against categorical variables
+
+```{r}
+
+ggplot(data = components, aes(y = price_gbp, x = category, fill = category)) + geom_boxplot()
+ggplot(data = components, aes(y = price_gbp, x = cpu_brand_code, fill = cpu_brand_code)) + geom_boxplot()
+ggplot(data = components, aes(y = price_gbp, x = gpu_vendor_code, fill = gpu_vendor_code)) + geom_boxplot()
+
+ggplot(data = components, aes(x = price_gbp, fill = category, color = category)) +
+ geom_histogram(alpha = 0.8, bins = 20)
+
+summarise(group_by(components, category), means = mean(price_gbp), medians =
+median(price_gbp), stddev = sd(price_gbp))
+
+summary(aov(price_gbp ~ category, data = components))
+summary(aov(price_gbp ~ cpu_brand_code, data = components))
+summary(aov(price_gbp ~ gpu_vendor_code, data = components))
+```
+
+The three ANOVA's have p<2e-16 and all three ANOVA's are significant. Brand and vendor both affect the price. GPU is much more expensive with median £488 against £112
+
+## Price against numeric variables
+
+```{r}
+
+ggplot(data = components, aes(x = cores, y = price_gbp, color = category)) + geom_point()
+ggplot(data = components, aes(x = GHz, y = price_gbp, color = category)) + geom_point()
+ggplot(data = components, aes(x = watts, y = price_gbp, color = category)) + geom_point()
+ggplot(data = components, aes(x = vram_gb, y = price_gbp, color = category)) + geom_point()
+
+ggplot(data = components, aes(x = watts, y = price_gbp)) + geom_point() +
+geom_smooth()
+```
+GHz shows a weak relationship while the prices rise clearly with cores,watts and vram. The loess curve for watts is upwards.
+
+
+## Correlation
+
+```{r}
+
+cor(components$cores, components$price_gbp, method = "pearson")
+cor(components$cores, components$price_gbp, method = "spearman")
+cor(components$watts, components$price_gbp, method = "pearson")
+cor(components$watts, components$price_gbp, method = "spearman")
+
+
+round(cor(components[c("cores","GHz","watts","vram_gb","price_gbp")]), 2)
+
+
+pairs(components[c("cores","GHz","watts","vram_gb","price_gbp")])
+corrplot(cor(components[c("cores","GHz","watts","vram_gb","price_gbp")]),
+ method = "number", type = "upper", number.cex = 0.8)
+
+
+corrAgainstPrice = cor(components[c("cores","GHz","watts","vram_gb")], components$price_gbp, method = 'spearman')
+corrAgainstPrice
+```
+
+With price watts 0.87 and cores 0.84, Spearman 0.85 and correlate most strongly followed by vram 0.76. GHz is weakly −0.32.
+Between predictors - cores, watts and vram are highly correlated with each other 0.87–0.89, which signals multi-collinearity.
+
+
+
+## components 
+
+```{r}
+
+componentsa1 = prcomp(components[c("cores","GHz","watts","vram_gb")])
+componentsa1$rotation
+summary(componentsa1)
+fviz_eig(componentsa1)
+fviz_contrib(componentsa1, choice = 'var', axes = 1)
+fviz_pca_var(componentsa1)
+```
+
+## Remove columns not used for modelling
+
+```{r}
+
+components$name = NULL
+
+components$category = NULL
+
+names(components)
+```
+
+## Feature selection
+
+```{r}
+
+modelAll = lm(price_gbp ~ . , data = components)
+summary(modelAll)
+varImp(modelAll)
+```
+
+```{r}
+
+searchResults = regsubsets(price_gbp ~ ., data = components,
+ method = "exhaustive", nvmax = 8)
+searchSummary = summary(searchResults)
+searchSummary$outmat
+plot(searchResults)
+plot(searchResults, scale = "adjr2", col = "blue")
+searchSummary$adjr2
+
+
+plot(searchSummary$adjr2, type = "b", col = "red",
+ ylab = "adjusted R2", xlab = "Number of variables")
+plot(searchSummary$bic, type = "b", col = "red",
+ ylab = "bic", xlab = "Number of variables")
+```
+
+The model achieved adjusted R² of around 0.786, watts around 11.1 and cores at t=4.3 and these three are the strongest predictors. All six predictors were kept because dropping variables would get nothing.
+
+# 4 Data Modelling
+
+## Train/test split and cross-validation
+
+```{r}
+
+set.seed(1967)
+selected = createDataPartition(components$price_gbp, p = 0.75, list = F)
+components_training = components[selected, ]
+components_testing = components[-selected, ]
+
+
+control = trainControl(method = "repeatedcv", number = 10, repeats = 3)
+```
+
+## Model 1: Linear Regression
+
+```{r warning = FALSE}
+
+set.seed(123)
+lrModel = train(price_gbp ~ ., data = components_training, method = "lm",
+ trControl = control)
+summary(lrModel)
+varImp(lrModel)
+
+
+par(mfrow = c(3,2))
+plot(lrModel$finalModel, which = c(1:6))
+par(mfrow = c(1,1))
+```
+
+```{r warning = FALSE}
+
+set.seed(123)
+caretSubset = train(price_gbp ~ ., data = components_training,
+ method = "leapForward",
+ tuneGrid = expand.grid(list(nvmax = c(1:8))),
+ trControl = control)
+summary(caretSubset$finalModel)
+plot(caretSubset, metric = "RMSE")
+plot(caretSubset, metric = "Rsquared")
+```
+Training adjusted R² is 0.763  watts is the most important variable 100 followed by cores 42. The residual plots should be described from the figures also expect a fan shape in Residuals vs Fitted, because errors grow with price. leapForward also shows that accuracy stops improving after about 4–6 variables
+
+## Model 2: SVM (radial)
+
+```{r}
+
+gridR = expand.grid(list(C = c(0.1, 1, 10), sigma = c(0.1,1,10)))
+set.seed(123)
+svmModel = train(data = components_training, price_gbp ~ ., method = "svmRadial",
+ trControl = control, tuneGrid = gridR)
+svmModel$results
+plot(svmModel)
+svmModel$bestTune
+```
+
+
+
+
+
+```{r}
+
+gridR = expand.grid(list(C = c(0.05, 0.1, 0.5, 1, 2, 3, 4),
+ sigma = c(0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1)))
+set.seed(123)
+svmModel = train(data = components_training, price_gbp ~ ., method = "svmRadial",
+ trControl = control, tuneGrid = gridR)
+svmModel$results
+plot(svmModel)
+svmModel$bestTune
+```
+
+Wide grid: the best setting was sigma 0.1, C 1 and narrow grid: sigma 0.02 and  C1 was best with cross-validation with  RMSE 177.3 and R² 0.759.ALso,large sigma value clearly hurt performance
+
+
+
+
+
+## Model 3: Random Forest
+
+```{r}
+
+set.seed(123)
+rfModel = train(price_gbp ~ ., data = components_training, method = "rf", tuneLength = 12,
+ trControl = control, ntree = 100)
+print(rfModel)
+plot(rfModel)
+rfModel$bestTune
+```
+
+mtry = 5 was best with cross-validation RMSE 169.2, R² 0.793 and RMSE changes very little across mtry values 169–173.
+
+
+## (Optional) kNN
+
+```{r}
+
+set.seed(123)
+knnModel = train(price_gbp ~ ., data = components_training, method = "knn", tuneLength = 10,
+ trControl = control, preProcess = c('center', 'scale'))
+print(knnModel)
+plot(knnModel)
+
+set.seed(123)
+knnModel = train(price_gbp ~ ., data = components_training, method = "knn",
+ tuneGrid = expand.grid(list(k=2:25)),
+ trControl = control, preProcess = c('center', 'scale'))
+print(knnModel)
+plot(knnModel)
+```
+
+## Training metrics
+
+```{r}
+
+postResample(predict(lrModel, components_training), components_training$price_gbp)
+postResample(predict(svmModel, components_training), components_training$price_gbp)
+postResample(predict(rfModel, components_training), components_training$price_gbp)
+postResample(predict(knnModel, components_training), components_training$price_gbp)
+```
+
+# 5 Model Evaluation
+
+## Test metrics
+
+```{r}
+
+R1 = postResample(predict(lrModel, components_testing), components_testing$price_gbp)
+R2 = postResample(predict(svmModel, components_testing), components_testing$price_gbp)
+R3 = postResample(predict(rfModel, components_testing), components_testing$price_gbp)
+R4 = postResample(predict(knnModel, components_testing), components_testing$price_gbp)
+rbind(LM = R1, SVM = R2, RF = R3, kNN = R4)
+```
+
+## Confidence intervals (cross-validated training)
+
+```{r}
+
+confint = resamples(list(LM = lrModel, SVM = svmModel, RF = rfModel, kNN = knnModel))
+dotplot(confint, conf.level = 0.95, scales = "free")
+summary(confint)
+```
+
+## Variable importance
+
+```{r}
+
+varImp(lrModel) ; varImp(svmModel) ; varImp(rfModel)
+```
+
+All three models rank watts first and cores second aND vram comes third for the SVM and Random Forest. The brand and vendor codes add very little
+
+
+
+
+# 6 Final Model 
+
+```{r}
+
+set.seed(123)
+finalModel = train(price_gbp ~ ., data = components, method = "rf",
+ tuneGrid = rfModel$bestTune, ntree = 100)
+saveRDS(finalModel, "fm.rds")
+```
+
+# 7 Conclusion
+
+The model successfully achieved the goal which was to predict the price of GPU and CPU from their specifications given and it met that aim. Among 389 components,  'price_tier_code' this column was removed to prevent the leaking of the target.Also, 10 placeholder rows of GPU were removed leaving 379 valid components. Exploring and visualizing data showed that price is heavily right skewed and is mainly driven by power draw watts, core count and video memory. SIx remaining predictors gave highest adjusted R² by applying best sub set selection method so all six were kept.
+
+Four models were tuned with repeated 10-fold CV and they are: 
+-Linear regression
+-a radial SVM 
+-Random Forest
+-kNN 
+Random Forest with mtry = 5 performed best on the test set with R² 0.900, RMSE £154 and MAE £82. Its test score stayed close to its training score  so it generaliz ed well. Its cross-validation confidence intervals overlapped with those of the other models so the advantage is not statistically significant. Still, it was the strongest model on both the cross-validation means and the test data and that's why it was retrained on all the data and saved as the final model.
+
+
+# 8 References
+
+Breiman, L. (2001) 'Random forests', *Machine Learning*, 45(1), pp. 5–32.
+
+James, G., Witten, D., Hastie, T. and Tibshirani, R. (2021) *An introduction to statistical learning: with applications in R*. 2nd edn. New York: Springer.
+
+Kuhn, M. (2008) 'Building predictive models in R using the caret package', *Journal of Statistical Software*, 28(5), pp. 1–26.
+
+R Core Team (2026) *R: a language and environment for statistical computing*. Vienna: R Foundation for Statistical Computing. Available at: https://www.R-project.org/ (Accessed: 11 December 2026).
+
+Surname, Initial. (Year) *PC CPU and GPU prices dataset*. Available at: URL (Accessed: day month year).
+
+
+
+# 9 Acknowledgement of GenAI use
+
+I acknowledge use of Claude (https://claude.ai) to help me complete my assessment in the following ways: 
+o To help me search for literature related to my assessment.
+o To help me generate ideas and/or potential topics for my assessment.
+o To help me create a structured outline for my assessment.
+
+
+
+
+

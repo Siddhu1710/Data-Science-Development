@@ -1,0 +1,338 @@
+---
+title: "lab1"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+# Part 1: CMM535 Lab 01 - Introduction to R Programming
+
+```{r}
+# Basic arithmetic calculations
+2 + 2
+6 * 7
+13^2
+19 / 2
+if (interactive()) View(data.frame(Calc = c(2 + 2, 6 * 7, 13^2, 19 / 2)))
+```
+
+```{r}
+# Order of precedence
+23 + 3 * 2
+3 * 5^3 - 1
+(23 + 3) * 2
+(3 * 5)^(3 - 1)
+if (interactive()) View(data.frame(Order = c(23 + 3 * 2, 3 * 5^3 - 1, (23 + 3) * 2, (3 * 5)^(3 - 1))))
+```
+
+```{r}
+# Built-in math functions
+sin(30)
+log(100)
+log10(100)
+sqrt(36)
+pi
+if (interactive()) View(data.frame(Math = c(sin(30), log(100), log10(100), sqrt(36), pi)))
+```
+
+```{r}
+# General utility functions
+runif(6)
+print("Hello")
+Sys.time()
+Sys.Date()
+max(10 / 3, pi, 3.2)
+if (interactive()) View(data.frame(Random = runif(6)))
+```
+
+```{r}
+# Assigning calculation variables
+x <- 7
+p <- 14 * 5
+q <- sqrt(10)
+8 + q
+q^2
+p * q
+if (interactive()) View(data.frame(x = x, p = p, q = q))
+```
+
+```{r}
+# Case sensitivity assignments
+g <- p + q
+G <- p + q
+f <- g^3
+F <- g^3
+g^3 -> h
+if (interactive()) View(data.frame(g = g, G = G, f = f, h = h))
+```
+
+```{r}
+# Script sequence plot
+n <- 1:10
+p <- n^2
+plot(n, p)
+if (interactive()) View(data.frame(n = n, p = p))
+```
+
+```{r}
+# Variable data types
+i <- 5
+z <- 12.56
+name <- "David"
+choice <- TRUE
+class(z)
+i + z
+i + choice
+I <- as.character(i)
+if (interactive()) View(data.frame(i = i, z = z, name = name, choice = choice, I = I))
+```
+
+```{r}
+# Categorical factor variables
+nation <- c("UK", "Spain", "UK", "Germany", "Spain", "UK", "UK", "Spain")
+class(nation)
+Nation <- as.factor(nation)
+class(Nation)
+summary(nation)
+summary(Nation)
+levels(Nation)
+unclass(Nation)
+if (interactive()) View(data.frame(nation = nation, Nation = Nation))
+```
+
+```{r}
+# Check working directory
+getwd()
+dir()
+if (interactive()) View(data.frame(Files = dir()))
+```
+
+```{r}
+# Vector element operations
+n <- c(0, 1, 2, 3, 4, 5)
+N <- c(1:5)
+4 * n
+n^2
+sqrt(n)
+n[2]
+n[2:4]
+length(n)
+if (interactive()) View(data.frame(n = n, times4 = 4 * n, sq = n^2))
+```
+
+```{r}
+# Sequences and binding
+m <- seq(1, 20)
+t <- seq(0.0, 20.0, 0.1)
+r <- 4.0 * t - 5
+power <- c("oil", "gas", "wood", "sun", "wind", "wave", "hydro", "nuclear")
+a <- c(1:6)
+b <- a^2
+Table1 <- rbind(a, b)
+Table2 <- cbind(a, b)
+if (interactive()) View(Table2)
+```
+
+```{r}
+# Logical comparison operators
+numbers <- c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+(numbers > 7)
+(numbers > 7) | (numbers < 2)
+(numbers / 2 == floor(numbers / 2))
+if (interactive()) View(data.frame(numbers = numbers, gt7 = numbers > 7, even = (numbers / 2 == floor(numbers / 2))))
+```
+
+```{r}
+# Simple 2D plots
+x <- seq(0.0, 20.0, 0.1)
+y <- 2 * x - 5
+plot(x, y)
+plot(x, y, pch = "*")
+plot(x, y, pch = "*", col = "red")
+if (interactive()) View(head(data.frame(x = x, y = y), 20))
+```
+
+```{r}
+# Plot line types
+plot(x, y, type = "p")
+plot(x, y, type = "l")
+plot(x, y, type = "b")
+plot(x, y, type = "o")
+if (interactive()) View(tail(data.frame(x = x, y = y), 20))
+```
+
+```{r}
+# Load consumption.csv data
+data <- read.csv("consumption.csv", header = TRUE, stringsAsFactors = TRUE)
+summary(data)
+mean(data$Gas)
+plot(data$Year, data$Renewables)
+if (interactive()) View(data)
+```
+
+---
+
+# Part 2: CMM510 Lab 01 - Data Frames and R Markdown
+
+```{r}
+# Data frame vectors
+caseID <- c("c1", "c2", "c3", "c4")
+problem <- c("theft", "robbery", "assault", "robbery")
+solved <- c(TRUE, TRUE, FALSE, TRUE)
+courtDays <- c(3, 2, 1, 14)
+courtCases <- data.frame(caseID, problem, solved, courtDays, stringsAsFactors = TRUE)
+courtCases
+if (interactive()) View(courtCases)
+```
+
+```{r}
+# Matrix to dataframe
+mynums <- matrix(data = c(1:18), nrow = 6, ncol = 3)
+mynumsDF <- as.data.frame(mynums)
+my1stNums <- matrix(data = c(1:18), nrow = 6, ncol = 3)
+my1stNumsDF <- as.data.frame(my1stNums, stringsAsFactors = TRUE)
+my2ndNums <- matrix(data = c(24:47), nrow = 8, ncol = 3)
+my2ndNumsDF <- as.data.frame(my2ndNums, stringsAsFactors = TRUE)
+allNumsDF <- rbind(my1stNumsDF, my2ndNumsDF)
+if (interactive()) View(allNumsDF)
+```
+
+```{r}
+# Add dataframe columns
+someNums <- data.frame(c(1:10), c(101:110))
+names(someNums) <- c("firstNum", "secondNum")
+someNums$addition <- someNums$firstNum + someNums$secondNum
+someNums$greater4 <- someNums$firstNum > 4
+someNums
+if (interactive()) View(someNums)
+```
+
+```{r}
+# Load consumptionDM and labor
+consumptionDMData <- read.csv("consumptionDM.csv", header = TRUE, stringsAsFactors = TRUE)
+labor <- read.csv("labor.csv", header = FALSE, stringsAsFactors = TRUE)
+names(labor) <- c(
+  "duration", "wage-increase-first-year", "wage-increase-second-year",
+  "wage-increase-third-year", "cost-of-living-adjustment", "working-hours",
+  "pension", "standby-pay", "shift-differential", "education-allowance",
+  "statutory-holiday", "vacation", "longterm-disability-assistance",
+  "contribution-to-dental-plan", "bereavement-assistance",
+  "contribution-to-health-plan", "class"
+)
+if (interactive()) View(consumptionDMData)
+if (interactive()) View(labor)
+```
+
+```{r}
+# Pre-installed datasets BOD CO2
+data(BOD)
+class(BOD)
+head(CO2, n = 3)
+tail(CO2, n = 3)
+ncol(CO2)
+nrow(CO2)
+dim(CO2)
+names(CO2)
+summary(CO2)
+if (interactive()) View(BOD)
+```
+
+```{r}
+# Slice CO2 rows columns
+CO2fourth <- CO2[, 4]
+CO2thirdFourth <- CO2[, c(3, 4)]
+CO2Rows10to20 <- CO2[c(10:20), ]
+CO2extract <- CO2[c(10:20), c(3, 4)]
+CO2NoTreat <- CO2[, -3]
+CO2NoRows4to9 <- CO2[-c(4:9), ]
+CO2NoTreatNoRows4to9 <- CO2[-c(4:9), -3]
+if (interactive()) View(CO2extract)
+```
+
+```{r}
+# Subset CO2 instances
+CO2chilled <- subset(CO2, Treatment == "chilled")
+CO2chilled$Treatment <- NULL
+CO2selectedVals <- subset(CO2, Treatment == "chilled" & uptake >= 30)
+CO2selectedVals$Treatment <- NULL
+if (interactive()) View(CO2selectedVals)
+```
+
+```{r}
+# Ex1: Create courses dataframe
+courses <- data.frame(
+  course = c("Data Science", "Cyber Security", "IT", "Digital media"),
+  module1 = c("analytics", "ethical hacking", "databases", "3D animation"),
+  credits1 = c(15, 15, 20, 30),
+  module2 = c("project", "forensics", "Java programming", "perception"),
+  credits2 = c(45, 15, 20, 12),
+  stringsAsFactors = TRUE
+)
+courses
+if (interactive()) View(courses)
+```
+
+```{r}
+# Ex2: Add Networks row
+new_course <- data.frame(
+  course = "Networks",
+  module1 = "CISCO CCNA",
+  credits1 = 25,
+  module2 = "Operating systems",
+  credits2 = 40,
+  stringsAsFactors = TRUE
+)
+courses <- rbind(courses, new_course)
+courses
+if (interactive()) View(courses)
+```
+
+```{r}
+# Ex3 & Ex4: Total and pgcert
+courses$total <- courses$credits1 + courses$credits2
+courses$pgcert <- courses$total >= 60
+courses
+if (interactive()) View(courses)
+```
+
+```{r}
+# Ex5 & Ex6: Subset courses
+courses_20plus <- subset(courses, credits1 >= 20 | credits2 >= 20)
+courses_no_db <- subset(courses, module1 != "databases" & module2 != "databases")
+courses_20plus
+courses_no_db
+if (interactive()) View(courses_20plus)
+if (interactive()) View(courses_no_db)
+```
+
+```{r}
+# Ex7 to Ex10: Load lenses
+lenses <- read.csv("contactLenses.csv", header = TRUE, stringsAsFactors = TRUE)
+head(lenses, n = 4)
+tail(lenses, n = 3)
+str(lenses)
+sum(is.na(lenses))
+if (interactive()) View(lenses)
+```
+
+```{r}
+# Ex11 to Ex14: Modify lenses
+levels(lenses$age) <- unique(c(levels(lenses$age), "pre-presbyopic"))
+lenses$age[3] <- "pre-presbyopic"
+lenses$tearproductionRate <- NULL
+names(lenses)[names(lenses) == "contactLenses"] <- "recommendation"
+lenses_num <- lenses
+lenses_num$astigmatism <- ifelse(lenses_num$astigmatism == "yes", 1, 0)
+head(lenses_num)
+if (interactive()) View(lenses_num)
+```
+
+```{r}
+# Format iris table
+library(knitr)
+data(iris)
+iris[1:4, ]
+iris[1:3, 2:5]
+kable(iris[1:6, ], caption = "Table 1: The first 6 instances of the iris dataset")
+if (interactive()) View(head(iris, 6))
+```

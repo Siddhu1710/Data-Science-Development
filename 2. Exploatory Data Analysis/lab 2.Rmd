@@ -1,0 +1,329 @@
+---
+title: "DSD"
+author: "manasvi"
+date: "2026-09-30"
+output: html_document
+---
+
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required packages
+library(ggplot2)
+library(dplyr)
+library(e1071)
+library(corrplot)
+if (interactive()) View(data.frame(Packages = c("ggplot2", "dplyr", "e1071", "corrplot")))
+```
+
+```{r}
+# Load events dataset
+df <- read.csv("events.csv", stringsAsFactors = TRUE)
+str(df)
+dim(df)
+names(df)
+if (interactive()) View(df)
+```
+
+```{r}
+# Inspect dataset rows
+head(df)
+tail(df)
+head(df, 3)
+partdf <- df[, c(1, 3, 4, 7)]
+head(partdf)
+if (interactive()) View(partdf)
+```
+
+```{r}
+# Basic numerical summaries
+summary(df$Visitors)
+summary(df$Temp)
+summary(df)
+if (interactive()) View(head(df[, c("Visitors", "Temp")], 20))
+```
+
+```{r}
+# Individual temperature statistics
+mean(df$Temp)
+median(df$Temp)
+sd(df$Temp)
+mad(df$Temp)
+cat(min(df$Temp), "to", max(df$Temp), "range=", max(df$Temp) - min(df$Temp), "\n")
+IQR(df$Temp)
+if (interactive()) View(data.frame(Mean = mean(df$Temp), SD = sd(df$Temp), IQR = IQR(df$Temp)))
+```
+
+```{r}
+# Skewness and kurtosis
+skewness(df$Temp)
+kurtosis(df$Temp)
+apply(df[c(1, 2, 3)], 2, FUN = mean)
+sapply(df[c(1, 2, 3)], FUN = mean)
+if (interactive()) View(data.frame(Skew = skewness(df$Temp), Kurt = kurtosis(df$Temp)))
+```
+
+```{r}
+# Build summary Table1
+R1 <- sapply(df[c(1, 2, 3)], FUN = mean)
+R2 <- sapply(df[c(1, 2, 3)], FUN = median)
+R3 <- sapply(df[c(1, 2, 3)], FUN = sd)
+Table1 <- rbind(means = R1, medians = R2, sd = R3)
+round(Table1, 2)
+round(Table1, 3)
+if (interactive()) View(round(Table1, 2))
+```
+
+```{r}
+# Ex1: Extend summary tables
+R_min <- sapply(df[c(1, 2, 3)], FUN = min)
+R_max <- sapply(df[c(1, 2, 3)], FUN = max)
+Table1 <- rbind(Table1, min = R_min, max = R_max)
+round(Table1, 2)
+
+cols_rwt <- df[, c("Rain", "Wind", "Temp")]
+Table_RWT <- rbind(
+  mean = sapply(cols_rwt, mean),
+  sd   = sapply(cols_rwt, sd),
+  min  = sapply(cols_rwt, min),
+  max  = sapply(cols_rwt, max)
+)
+round(Table_RWT, 2)
+if (interactive()) View(round(Table_RWT, 2))
+```
+
+```{r}
+# Summarise categorical WindDir
+summary(df$WindDir)
+t1 <- table(df$WindDir)
+prop.table(t1)
+cumsum(t1)
+cumsum(prop.table(t1))
+cat_summary <- cbind(
+  Count = t1,
+  Percentage = 100 * round(prop.table(t1), 3),
+  Cumulative = cumsum(t1),
+  CumulativeProp = round(cumsum(prop.table(t1)), 3)
+)
+cat_summary
+if (interactive()) View(cat_summary)
+```
+
+```{r}
+# Pie and bar charts
+pie(t1)
+pie(t1, main = "Pie chart of Wind Direction", col = c("red", "blue", "green", "yellow"))
+barplot(height = t1)
+barplot(height = t1, main = "Bar chart of Wind Direction", col = c("red", "blue", "green", "yellow"))
+if (interactive()) View(as.data.frame(t1))
+```
+
+```{r}
+# ggplot2 WindDir barplots
+ggplot(data = df, aes(x = WindDir)) + geom_bar()
+ggplot(data = df, aes(x = WindDir, fill = WindDir)) + geom_bar(color = "black")
+if (interactive()) View(as.data.frame(t1))
+```
+
+```{r}
+# Ex2: Day Advert SnowIce
+pie(table(df$Day), main = "Pie chart of Day")
+ggplot(data = df, aes(x = Day, fill = Day)) + geom_bar(color = "black")
+pie(table(df$Advert), main = "Pie chart of Advert")
+ggplot(data = df, aes(x = Advert, fill = Advert)) + geom_bar(color = "black")
+pie(table(df$SnowIce), main = "Pie chart of SnowIce")
+ggplot(data = df, aes(x = SnowIce, fill = SnowIce)) + geom_bar(color = "black")
+if (interactive()) View(as.data.frame(table(df$Day, df$Advert, df$SnowIce)))
+```
+
+```{r}
+# Two category dependence
+table(df$Day, df$Music)
+xtabs(~Day + Music, data = df)
+t2 <- table(df$Day, df$Music)
+t3 <- prop.table(t2)
+addmargins(t3, c(1, 2))
+prop.table(t3, margin = 1)
+prop.table(t3, margin = 2)
+if (interactive()) View(as.data.frame.matrix(t2))
+```
+
+```{r}
+# Visualise two categories
+ggplot(data = df, aes(x = Day, fill = Music)) + geom_bar(position = "dodge")
+ggplot(data = df, aes(x = Day, fill = Music)) + geom_bar(position = "stack")
+ggplot(data = df, aes(x = Day, fill = Music)) + geom_bar(position = "fill")
+chisq.test(df$Day, df$Music)
+chisq.test(df$Sport, df$Music)
+if (interactive()) View(as.data.frame.matrix(prop.table(t2, 1)))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Numerical Temp histograms
+ggplot(data = df, aes(x = Temp)) + geom_histogram()
+ggplot(data = df, aes(y = Temp)) + geom_histogram()
+ggplot(data = df, aes(x = Temp)) +
+  geom_histogram(bins = 10, color = "darkred", fill = "red") +
+  labs(title = "Histogram of Temp")
+ggplot(data = df, aes(x = Temp)) + geom_dotplot()
+ggplot(data = df, aes(x = Temp)) + geom_freqpoly()
+ggplot(data = df, aes(x = Temp)) + geom_density()
+if (interactive()) View(head(df["Temp"], 20))
+```
+
+```{r}
+# Numerical Temp boxplots
+ggplot(data = df, aes(y = Temp)) + geom_boxplot()
+ggplot(data = df, aes(x = Temp)) + geom_boxplot()
+ggplot(data = df, aes(y = Temp)) +
+  geom_boxplot(color = "darkblue", fill = "blue", outlier.color = "orange") +
+  labs(title = "Boxplot of Temp")
+if (interactive()) View(summary(df["Temp"]))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex3: Rain and Sales
+ggplot(data = df, aes(x = Rain)) + geom_histogram(bins = 15, fill = "skyblue", color = "black")
+ggplot(data = df, aes(x = Rain)) + geom_density(fill = "skyblue", alpha = 0.4)
+ggplot(data = df, aes(y = Rain)) + geom_boxplot(fill = "skyblue")
+
+ggplot(data = df, aes(x = Sales)) + geom_histogram(bins = 15, fill = "lightgreen", color = "black")
+ggplot(data = df, aes(x = Sales)) + geom_density(fill = "lightgreen", alpha = 0.4)
+ggplot(data = df, aes(y = Sales)) + geom_boxplot(fill = "lightgreen")
+if (interactive()) View(head(df[, c("Rain", "Sales")], 20))
+```
+
+```{r}
+# Numerical vs categorical
+ggplot(data = df, aes(y = Sales, x = Day)) + geom_boxplot()
+ggplot(data = df, aes(y = Sales, x = Day, fill = Day)) + geom_boxplot()
+ggplot(data = df, aes(x = Sales, fill = Day, color = Day)) + geom_histogram(alpha = 0.8, bins = 20)
+ggplot(data = df, aes(x = Sales, fill = Day, color = Day)) + geom_histogram(alpha = 0.3, bins = 20, position = "identity")
+ggplot(data = df, aes(x = Sales, fill = Day, color = Day)) + geom_histogram(alpha = 0.3, bins = 20, position = "dodge")
+day_stats <- summarise(group_by(df, Day), means = mean(Sales), medians = median(Sales), stddev = sd(Sales))
+day_stats
+if (interactive()) View(day_stats)
+```
+
+```{r}
+# Ex4: Subgroup relationships
+ggplot(data = df, aes(x = Advert, y = Sales, fill = Advert)) + geom_boxplot()
+summarise(group_by(df, Advert), means = mean(Sales), medians = median(Sales), stddev = sd(Sales))
+ggplot(data = df, aes(x = Music, y = Sales, fill = Music)) + geom_boxplot()
+summarise(group_by(df, Music), means = mean(Sales), medians = median(Sales), stddev = sd(Sales))
+
+ggplot(data = df, aes(x = WindDir, y = Temp, fill = WindDir)) + geom_boxplot()
+summarise(group_by(df, WindDir), means = mean(Temp), medians = median(Temp), stddev = sd(Temp))
+ggplot(data = df, aes(x = SnowIce, y = Temp, fill = SnowIce)) + geom_boxplot()
+snow_stats <- summarise(group_by(df, SnowIce), means = mean(Temp), medians = median(Temp), stddev = sd(Temp))
+snow_stats
+if (interactive()) View(snow_stats)
+```
+
+```{r message=FALSE, warning=FALSE}
+# ANOVA and scatterplots
+summary(aov(Sales ~ Sport, data = df))
+summary(aov(Wind ~ Music, data = df))
+ggplot(data = df, aes(x = Temp, y = Sales)) + geom_point()
+ggplot(data = df, aes(x = Temp, y = Sales, color = Day)) + geom_point()
+ggplot(data = df, aes(x = Temp, y = Sales)) + geom_point() + geom_smooth()
+if (interactive()) View(head(df[, c("Temp", "Sales", "Day")], 20))
+```
+
+```{r}
+# Correlation matrix plots
+cor(df$Temp, df$Sales, method = "pearson")
+cor(df$Temp, df$Sales, method = "spearman")
+cor_mat <- cor(df[c(1:6)])
+pairs(df[c(1:6)])
+corrplot(cor_mat)
+corrplot(cor_mat, method = "number", type = "upper", number.cex = 0.8)
+if (interactive()) View(round(cor_mat, 3))
+```
+
+```{r message=FALSE, warning=FALSE}
+# Ex5: Visitors vs Rain
+cor(df$Visitors, df$Rain, method = "pearson")
+cor(df$Visitors, df$Rain, method = "spearman")
+ggplot(data = df, aes(x = Rain, y = Visitors)) +
+  geom_point(color = "blue") +
+  geom_smooth(color = "red") +
+  labs(title = "Visitors vs Rain")
+if (interactive()) View(head(df[, c("Visitors", "Rain")], 20))
+```
+
+---
+
+# Diamonds Dataset Exercises (1 to 7)
+
+```{r}
+# Diamonds Ex1: Cut distribution
+data(diamonds)
+str(diamonds)
+cut_tab <- table(diamonds$cut)
+cut_tab
+pie(cut_tab, main = "Pie Chart of Diamond Cut")
+ggplot(data = diamonds, aes(x = cut, fill = cut)) + geom_bar(color = "black")
+if (interactive()) View(as.data.frame(cut_tab))
+```
+
+```{r}
+# Diamonds Ex2: Numerical summary
+num_cols <- diamonds[, sapply(diamonds, is.numeric)]
+diam_stats <- rbind(
+  mean   = sapply(num_cols, mean),
+  median = sapply(num_cols, median),
+  sd     = sapply(num_cols, sd),
+  max    = sapply(num_cols, max)
+)
+round(diam_stats, 2)
+if (interactive()) View(round(diam_stats, 2))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Diamonds Ex3: Carat and price
+ggplot(data = diamonds, aes(x = carat)) + geom_histogram(bins = 30, fill = "steelblue", color = "black")
+ggplot(data = diamonds, aes(y = carat)) + geom_boxplot(fill = "steelblue")
+ggplot(data = diamonds, aes(x = price)) + geom_histogram(bins = 30, fill = "goldenrod", color = "black")
+ggplot(data = diamonds, aes(y = price)) + geom_boxplot(fill = "goldenrod")
+if (interactive()) View(head(diamonds[, c("carat", "price")], 20))
+```
+
+```{r}
+# Diamonds Ex4: Cut vs color
+cut_color_tab <- table(diamonds$cut, diamonds$color)
+cut_color_tab
+ggplot(data = diamonds, aes(x = cut, fill = color)) + geom_bar(position = "stack")
+ggplot(data = diamonds, aes(x = cut, fill = color)) + geom_bar(position = "dodge")
+if (interactive()) View(as.data.frame.matrix(cut_color_tab))
+```
+
+```{r}
+# Diamonds Ex5: Price by clarity
+ggplot(data = diamonds, aes(x = clarity, y = price, fill = clarity)) + geom_boxplot()
+clarity_stats <- summarise(
+  group_by(diamonds, clarity),
+  mean   = mean(price),
+  median = median(price),
+  sd     = sd(price)
+)
+clarity_stats
+if (interactive()) View(clarity_stats)
+```
+
+```{r message=FALSE, warning=FALSE}
+# Diamonds Ex6: Price vs carat
+cor(diamonds$price, diamonds$carat, method = "pearson")
+ggplot(data = diamonds, aes(x = carat, y = price)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(color = "red")
+if (interactive()) View(data.frame(Correlation = cor(diamonds$price, diamonds$carat)))
+```
+
+```{r}
+# Diamonds Ex7: Coloured by cut
+ggplot(data = diamonds, aes(x = carat, y = price, color = cut)) +
+  geom_point(alpha = 0.4) +
+  labs(title = "Diamond Price vs Carat by Cut")
+if (interactive()) View(head(diamonds[, c("carat", "price", "cut")], 20))
+```

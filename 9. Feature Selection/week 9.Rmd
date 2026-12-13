@@ -1,0 +1,217 @@
+---
+title: "week 9"
+author: "SiD"
+date: "2026-11-25"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required libraries
+library(ggplot2)
+library(caret)
+library(dplyr)
+library(corrplot)
+library(datasets)
+library(e1071)
+library(kernlab)
+library(randomForest)
+library(MASS)
+has_factoextra <- requireNamespace("factoextra", quietly = TRUE)
+if (has_factoextra) library(factoextra)
+if (interactive()) View(data.frame(Packages = c("ggplot2", "caret", "dplyr", "corrplot", "factoextra")))
+```
+
+# Part 1: PCA Analysis of Iris Dataset
+
+```{r}
+# Load and inspect iris
+data(iris)
+summary(iris)
+pairs(iris, col = iris$Species)
+corrs <- cor(iris[, -5])
+corrs
+corrplot(corrs, method = "number")
+if (interactive()) View(round(corrs, 3))
+```
+
+```{r}
+# Run PCA on iris
+pc <- prcomp(iris[, -5])
+pc$rotation
+summary(pc)
+plot(pc)
+pairs(pc$x, col = iris$Species)
+if (interactive()) View(head(pc$x, 20))
+```
+
+```{r}
+# Plot iris PC coordinates
+irisPC <- data.frame(pc$x)
+irisPC$Species <- iris$Species
+ggplot(irisPC, aes(x = PC1, y = PC2, col = Species)) + geom_point()
+ggplot(irisPC, aes(y = PC1, col = Species)) + geom_boxplot()
+ggplot(irisPC, aes(y = PC2, col = Species)) + geom_boxplot()
+ggplot(irisPC, aes(y = PC3, col = Species)) + geom_boxplot()
+ggplot(irisPC, aes(y = PC4, col = Species)) + geom_boxplot()
+if (interactive()) View(head(irisPC, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Caret PCA and factoextra plots
+makePCA <- preProcess(iris, method = "pca", pcaComp = 4)
+irisPC_caret <- predict(makePCA, iris)
+if (has_factoextra) {
+  print(fviz_eig(pc))
+  print(fviz_contrib(pc, choice = "var", axes = 1))
+  print(fviz_contrib(pc, choice = "var", axes = 2))
+  print(fviz_pca_ind(pc, col.ind = iris$Species, addEllipses = TRUE))
+  print(fviz_pca_var(pc))
+  print(fviz_pca_biplot(pc, col.ind = iris$Species))
+}
+if (interactive()) View(head(irisPC_caret, 20))
+```
+
+---
+
+# Part 2: PCA and Classification on Breast Cancer (`bc.csv`)
+
+```{r}
+# Load and explore bc dataset
+bc_path <- if (file.exists("bc.csv")) "bc.csv" else file.choose()
+bc <- read.csv(bc_path, stringsAsFactors = TRUE)
+diag_num <- ifelse(bc$diagnosis == "M", 1, 0)
+corrplot(cor(bc[, -31]), tl.cex = 0.6)
+corrAgainstDiag <- cor(bc[, -31], diag_num, method = "spearman")
+sort(abs(corrAgainstDiag), decreasing = TRUE)
+if (interactive()) View(head(bc, 20))
+```
+
+
+```{r}
+# PCA visualisations on bc
+pc_bc <- prcomp(bc[, -31])
+bcPC <- data.frame(pc_bc$x, diagnosis = bc$diagnosis)
+ggplot(bcPC, aes(x = PC1, y = PC2, col = diagnosis)) + geom_point()
+ggplot(bcPC, aes(y = PC1, col = diagnosis)) + geom_boxplot()
+if (has_factoextra) {
+  print(fviz_eig(pc_bc))
+  print(fviz_pca_ind(pc_bc, col.ind = bc$diagnosis, addEllipses = TRUE))
+  print(fviz_pca_biplot(pc_bc, col.ind = bc$diagnosis, axes = c(1, 4)))
+}
+if (interactive()) View(head(bcPC, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Fit classification models on bc
+set.seed(123)
+ctrl_bc <- trainControl(method = "repeatedcv", number = 10, repeats = 3)
+m1_bc <- train(diagnosis ~ ., data = bc, method = "glm", family = "binomial", trControl = ctrl_bc)
+m2_bc <- train(diagnosis ~ ., data = bc, method = "lda", trControl = ctrl_bc)
+m3_bc <- train(diagnosis ~ ., data = bc, method = "svmRadial", trControl = ctrl_bc)
+m4_bc <- train(diagnosis ~ ., data = bc, method = "rf", trControl = ctrl_bc, ntree = 100)
+m5_bc <- train(diagnosis ~ ., data = bc, method = "knn", trControl = ctrl_bc)
+
+res_bc <- resamples(list(logr = m1_bc, LDA = m2_bc, svm = m3_bc, rf = m4_bc, knn = m5_bc))
+summary(res_bc)
+dotplot(res_bc, conf.level = 0.95, scales = "free")
+if (interactive()) View(as.data.frame(res_bc$values))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Top correlated subset and PCA loop
+n_feat <- 2
+sortedCorr <- sort(abs(corrAgainstDiag), decreasing = TRUE)
+corrLimit <- sortedCorr[n_feat]
+pick <- which(abs(corrAgainstDiag) >= corrLimit)
+bc2 <- dplyr::select(bc, c(all_of(pick), 31))
+
+pca_results <- c()
+for (p in 1:6) {
+  ctrl_p <- trainControl(method = "repeatedcv", number = 10, repeats = 3, preProcOptions = list(pcaComp = p))
+  mod_p <- train(diagnosis ~ ., data = bc, method = "glm", family = "binomial", preProcess = c("pca"), trControl = ctrl_p)
+  pred_p <- predict(mod_p, bc)
+  pca_results <- rbind(pca_results, postResample(pred_p, bc$diagnosis))
+}
+rownames(pca_results) <- paste0("PC_", 1:6)
+pca_results
+if (interactive()) View(pca_results)
+```
+
+---
+
+# Part 3: Revision Exercises (`windData.csv`)
+
+```{r}
+# Tasks 1 & 2: Load and clean windData
+wind <- read.csv("windData.csv", stringsAsFactors = TRUE)
+str(wind)
+summary(wind)
+colSums(is.na(wind))
+wind <- na.omit(wind)
+if (interactive()) View(head(wind, 20))
+```
+```{r warning=FALSE, message=FALSE}
+# Tasks 3 & 4: Univariate and bivariate plots
+names(wind) <- make.names(names(wind))
+w_num <- names(wind)[tolower(names(wind)) %in% c("power", "windspeed", "bladewidth")]
+for (col in w_num) wind[[col]] <- as.numeric(as.character(wind[[col]]))
+p_col <- names(wind)[tolower(names(wind)) == "power"][1]
+s_col <- names(wind)[tolower(names(wind)) == "windspeed"][1]
+b_col <- names(wind)[tolower(names(wind)) == "bladewidth"][1]
+if (!is.na(p_col)) print(ggplot(wind, aes(x = .data[[p_col]])) + geom_histogram(bins = 25, fill = "steelblue", color = "black"))
+if (!is.na(s_col)) print(ggplot(wind, aes(x = .data[[s_col]])) + geom_histogram(bins = 25, fill = "lightgreen", color = "black"))
+if (!is.na(b_col)) print(ggplot(wind, aes(x = .data[[b_col]])) + geom_histogram(bins = 25, fill = "gold", color = "black"))
+if ("status" %in% names(wind)) print(ggplot(wind, aes(x = status, fill = status)) + geom_bar())
+if ("windDirection" %in% names(wind)) print(ggplot(wind, aes(x = windDirection)) + geom_bar(fill = "coral"))
+if ("status" %in% names(wind) && !is.na(p_col)) print(ggplot(wind, aes(x = status, y = .data[[p_col]], fill = status)) + geom_boxplot())
+if (!is.na(s_col) && !is.na(p_col)) print(ggplot(wind, aes(x = .data[[s_col]], y = .data[[p_col]])) + geom_point(alpha = 0.3) + geom_smooth(color = "red"))
+if (interactive()) View(head(wind, 20))
+```
+
+```{r}
+# Tasks 5, 6 & 7: Correlations and feature prep
+num_wind <- wind[, sapply(wind, is.numeric)]
+cor_wind <- cor(num_wind)
+sort(abs(cor_wind[, "power"]), decreasing = TRUE)[1:4]
+
+wind$bladeArea <- 0.7 * wind$bladeLength * wind$bladeWidth
+wind$timestamp <- as.POSIXct(as.character(wind$recordedOn))
+
+wind_mod_df <- wind
+wind_mod_df$recordedOn <- NULL
+wind_mod_df$timestamp <- NULL
+if ("month" %in% names(wind_mod_df)) wind_mod_df$month <- NULL
+if (interactive()) View(head(wind_mod_df, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Tasks 8 to 11: Sample, split and train models
+set.seed(123)
+samp_idx <- createDataPartition(wind_mod_df$power, p = 0.1, list = FALSE)
+dfsmall <- wind_mod_df[samp_idx, ]
+
+tr_idx <- createDataPartition(dfsmall$power, p = 0.75, list = FALSE)
+wTr <- dfsmall[tr_idx, ]
+wTe <- dfsmall[-tr_idx, ]
+ctrl_w <- trainControl(method = "cv", number = 5)
+
+set.seed(123)
+w_lm  <- train(power ~ ., data = wTr, method = "lm", trControl = ctrl_w)
+w_svm <- train(power ~ ., data = wTr, method = "svmRadial", trControl = ctrl_w, tuneLength = 5)
+w_knn <- train(power ~ ., data = wTr, method = "knn", trControl = ctrl_w, tuneLength = 8, preProcess = c("center", "scale"))
+w_rf  <- train(power ~ ., data = wTr, method = "rf", trControl = ctrl_w, tuneLength = 5, ntree = 100)
+
+w_res <- resamples(list(LM = w_lm, SVM = w_svm, KNN = w_knn, RF = w_rf))
+summary(w_res)
+dotplot(w_res)
+
+w_eval <- rbind(
+  LM  = postResample(predict(w_lm, wTe), wTe$power),
+  SVM = postResample(predict(w_svm, wTe), wTe$power),
+  KNN = postResample(predict(w_knn, wTe), wTe$power),
+  RF  = postResample(predict(w_rf, wTe), wTe$power)
+)
+w_eval
+if (interactive()) View(w_eval)
+```

@@ -1,0 +1,251 @@
+---
+title: "lab6"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required libraries
+library(ggplot2)
+library(caret)
+library(e1071)
+library(kernlab)
+if (interactive()) View(data.frame(Packages = c("ggplot2", "caret", "e1071", "kernlab")))
+```
+
+# Part 1: SVM Regression - House Price Dataset
+
+```{r}
+# Load and split housePrice
+hp_file <- if (file.exists("houseprice.csv")) "houseprice.csv" else "housePrice.csv"
+houses <- read.csv(hp_file, stringsAsFactors = TRUE)
+houses <- na.omit(houses)
+summary(houses)
+
+set.seed(1967)
+selected <- createDataPartition(houses$price, p = 0.75, list = FALSE)
+houseTr <- houses[selected, ]
+houseTe <- houses[-selected, ]
+control <- trainControl(method = "cv", number = 5)
+if (interactive()) View(head(houseTr, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train linear SVM regression
+grid_lin <- expand.grid(C = c(0.1, 1, 10, 20))
+model1 <- train(
+  price ~ .,
+  data = houseTr,
+  method = "svmLinear",
+  trControl = control,
+  tuneGrid = grid_lin
+)
+model1$results
+plot(model1)
+model1$bestTune
+postResample(predict(model1, houseTr), houseTr$price)
+postResample(predict(model1, houseTe), houseTe$price)
+if (interactive()) View(model1$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train radial SVM regression
+gridR <- expand.grid(list(C = c(0.1, 1, 10), sigma = c(0.1, 1, 10)))
+model2 <- train(
+  price ~ .,
+  data = houseTr,
+  method = "svmRadial",
+  trControl = control,
+  tuneGrid = gridR
+)
+model2$results
+plot(model2)
+model2$bestTune
+postResample(predict(model2, houseTr), houseTr$price)
+postResample(predict(model2, houseTe), houseTe$price)
+if (interactive()) View(model2$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train polynomial SVM regression
+gridP <- expand.grid(list(C = c(0.01, 0.5, 1), scale = c(0.01, 0.1, 1), degree = c(2, 3)))
+model3 <- train(
+  price ~ .,
+  data = houseTr,
+  method = "svmPoly",
+  trControl = control,
+  tuneGrid = gridP
+)
+model3$results
+plot(model3)
+model3$bestTune
+postResample(predict(model3, houseTr), houseTr$price)
+postResample(predict(model3, houseTe), houseTe$price)
+if (interactive()) View(model3$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Compare house SVM models
+confint_reg <- resamples(list(svmLin = model1, svmRad = model2, svmPol = model3))
+dotplot(confint_reg, conf.level = 0.95, scales = "free")
+
+R1 <- postResample(predict(model1, houseTe), houseTe$price)
+R2 <- postResample(predict(model2, houseTe), houseTe$price)
+R3 <- postResample(predict(model3, houseTe), houseTe$price)
+reg_comp <- rbind(svmLin = R1, svmRad = R2, svmPol = R3)
+reg_comp
+varImp(model1)
+varImp(model2)
+varImp(model3)
+if (interactive()) View(reg_comp)
+```
+
+---
+
+# Part 2: SVM Classification - Diabetes Dataset
+
+```{r}
+# Load and split diabetes
+if (file.exists("diabetes.csv")) {
+  diabetes <- read.csv("diabetes.csv", stringsAsFactors = TRUE)
+} else if (requireNamespace("mlbench", quietly = TRUE)) {
+  data("PimaIndiansDiabetes2", package = "mlbench")
+  diabetes <- PimaIndiansDiabetes2
+}
+diabetes <- na.omit(diabetes)
+diabetes$diabetes <- as.factor(diabetes$diabetes)
+
+set.seed(1967)
+selected_d <- createDataPartition(diabetes$diabetes, p = 0.7, list = FALSE)
+diabetesTr <- diabetes[selected_d, ]
+diabetesTe <- diabetes[-selected_d, ]
+control_d  <- trainControl(method = "cv", number = 5)
+if (interactive()) View(head(diabetesTr, 20))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train linear SVM classifier
+grid_d4 <- expand.grid(C = c(0.1, 1, 10, 20))
+model4 <- train(
+  diabetes ~ .,
+  data = diabetesTr,
+  method = "svmLinear",
+  trControl = control_d,
+  tuneGrid = grid_d4
+)
+model4$results
+plot(model4)
+model4$bestTune
+postResample(predict(model4, diabetesTr), diabetesTr$diabetes)
+postResample(predict(model4, diabetesTe), diabetesTe$diabetes)
+confusionMatrix(predict(model4, diabetesTe), diabetesTe$diabetes, positive = "pos", mode = "everything")
+if (interactive()) View(model4$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train radial SVM classifier
+grid_d5 <- expand.grid(list(C = c(0.1, 0.5, 1, 10), sigma = c(0.001, 0.01, 0.1, 1)))
+model5 <- train(
+  diabetes ~ .,
+  data = diabetesTr,
+  method = "svmRadial",
+  trControl = control_d,
+  tuneGrid = grid_d5
+)
+model5$results
+plot(model5)
+model5$bestTune
+postResample(predict(model5, diabetesTr), diabetesTr$diabetes)
+postResample(predict(model5, diabetesTe), diabetesTe$diabetes)
+confusionMatrix(predict(model5, diabetesTe), diabetesTe$diabetes, positive = "pos", mode = "everything")
+if (interactive()) View(model5$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Train polynomial SVM classifier
+grid_d6 <- expand.grid(list(C = c(0.001, 0.01, 0.5, 1), scale = c(0.001, 0.01, 0.1, 1), degree = c(2, 3)))
+model6 <- train(
+  diabetes ~ .,
+  data = diabetesTr,
+  method = "svmPoly",
+  trControl = control_d,
+  tuneGrid = grid_d6
+)
+model6$results
+plot(model6)
+model6$bestTune
+postResample(predict(model6, diabetesTr), diabetesTr$diabetes)
+postResample(predict(model6, diabetesTe), diabetesTe$diabetes)
+confusionMatrix(predict(model6, diabetesTe), diabetesTe$diabetes, positive = "pos", mode = "everything")
+if (interactive()) View(model6$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Compare diabetes SVM models
+confint_clf <- resamples(list(svmLin = model4, svmRad = model5, svmPol = model6))
+dotplot(confint_clf, conf.level = 0.95, scales = "free")
+
+R1_d <- postResample(predict(model4, diabetesTe), diabetesTe$diabetes)
+R2_d <- postResample(predict(model5, diabetesTe), diabetesTe$diabetes)
+R3_d <- postResample(predict(model6, diabetesTe), diabetesTe$diabetes)
+clf_comp <- rbind(svmLin = R1_d, svmRad = R2_d, svmPol = R3_d)
+clf_comp
+varImp(model4)
+varImp(model5)
+varImp(model6)
+if (interactive()) View(clf_comp)
+```
+
+---
+
+# Additional Exercises: Events & Iris Datasets
+
+```{r warning=FALSE, message=FALSE}
+# Events dataset SVM models
+if (file.exists("events.csv")) {
+  ev <- read.csv("events.csv", stringsAsFactors = TRUE)
+  ev$Date <- NULL
+  ev <- na.omit(ev)
+  set.seed(1967)
+  sel_ev <- createDataPartition(ev$Sales, p = 0.75, list = FALSE)
+  evTr <- ev[sel_ev, ]
+  evTe <- ev[-sel_ev, ]
+  
+  ev_lin <- train(Sales ~ ., data = evTr, method = "svmLinear", trControl = control, tuneGrid = expand.grid(C = c(0.1, 1, 10)))
+  ev_rad <- train(Sales ~ ., data = evTr, method = "svmRadial", trControl = control, tuneGrid = expand.grid(C = c(0.1, 1, 10), sigma = c(0.01, 0.1)))
+  ev_pol <- train(Sales ~ ., data = evTr, method = "svmPoly", trControl = control, tuneGrid = expand.grid(C = c(0.1, 1), scale = c(0.01, 0.1), degree = c(2)))
+  
+  ev_comp <- rbind(
+    svmLin = postResample(predict(ev_lin, evTe), evTe$Sales),
+    svmRad = postResample(predict(ev_rad, evTe), evTe$Sales),
+    svmPol = postResample(predict(ev_pol, evTe), evTe$Sales)
+  )
+  print(ev_comp)
+  if (interactive()) View(ev_comp)
+}
+```
+
+```{r warning=FALSE, message=FALSE}
+# Iris dataset SVM models
+data(iris)
+summary(iris)
+set.seed(1967)
+sel_ir <- createDataPartition(iris$Species, p = 0.7, list = FALSE)
+irisTr <- iris[sel_ir, ]
+irisTe <- iris[-sel_ir, ]
+
+ir_lin <- train(Species ~ ., data = irisTr, method = "svmLinear", trControl = control_d, tuneGrid = expand.grid(C = c(0.1, 1, 10)))
+ir_rad <- train(Species ~ ., data = irisTr, method = "svmRadial", trControl = control_d, tuneGrid = expand.grid(C = c(0.1, 1, 10), sigma = c(0.01, 0.1, 1)))
+ir_pol <- train(Species ~ ., data = irisTr, method = "svmPoly", trControl = control_d, tuneGrid = expand.grid(C = c(0.1, 1), scale = c(0.1, 1), degree = c(2, 3)))
+
+ir_comp <- rbind(
+  svmLin = postResample(predict(ir_lin, irisTe), irisTe$Species),
+  svmRad = postResample(predict(ir_rad, irisTe), irisTe$Species),
+  svmPol = postResample(predict(ir_pol, irisTe), irisTe$Species)
+)
+ir_comp
+confusionMatrix(predict(ir_rad, irisTe), irisTe$Species)
+if (interactive()) View(ir_comp)
+```

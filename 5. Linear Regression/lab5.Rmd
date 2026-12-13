@@ -1,0 +1,205 @@
+---
+title: "lab5"
+author: "Manasvi"
+date: "2026-11-11"
+output: html_document
+---
+
+
+```{r warning=FALSE, message=FALSE}
+# Load required libraries
+library(caret)
+library(corrplot)
+library(leaps)
+library(ggplot2)
+library(dplyr)
+if (interactive()) View(data.frame(Packages = c("caret", "corrplot", "leaps", "ggplot2", "dplyr")))
+```
+
+```{r fig.width=8, fig.height=8}
+# Load and correlate housePrice
+housePrice <- read.csv("housePrice.csv", stringsAsFactors = TRUE)
+cor_hp <- round(cor(housePrice), 2)
+cor_hp
+corrplot(cor(housePrice))
+corrplot(cor(housePrice), method = "number", number.cex = 0.7)
+pairs(housePrice)
+if (interactive()) View(cor_hp)
+```
+
+```{r message=FALSE, warning=FALSE}
+# Fit model1 rooms predictor
+model1 <- lm(price ~ rooms, data = housePrice)
+summary(model1)
+ggplot(data = housePrice, aes(x = rooms, y = price)) +
+  geom_point(color = "blue") +
+  geom_smooth(method = "lm", se = FALSE, color = "red")
+if (interactive()) View(housePrice[, c("rooms", "price")])
+```
+
+```{r fig.width=8, fig.height=9}
+# Model1 residuals and predictions
+par(mfrow = c(3, 2))
+plot(model1, which = c(1:6))
+par(mfrow = c(1, 1))
+pred <- predict(model1, housePrice)
+postResample(pred, housePrice$price)
+if (interactive()) View(data.frame(Actual = housePrice$price, Predicted = pred))
+```
+
+```{r}
+# Investigate 1-predictor models
+model2 <- lm(price ~ unemployed, data = housePrice)
+summary(model2)
+model3 <- lm(price ~ area, data = housePrice)
+summary(model3)
+if (interactive()) View(data.frame(R2_m2 = summary(model2)$r.squared, R2_m3 = summary(model3)$r.squared))
+```
+
+```{r}
+# Investigate multiple predictors
+model4 <- lm(price ~ rooms + unemployed, data = housePrice)
+summary(model4)
+model5 <- lm(price ~ rooms + unemployed + pre1940, data = housePrice)
+summary(model5)
+if (interactive()) View(summary(model5)$coefficients)
+```
+
+```{r}
+# Multiple regression all variables
+modelAll <- lm(price ~ ., data = housePrice)
+summary(modelAll)
+predAll <- predict(modelAll, housePrice)
+postResample(predAll, housePrice$price)
+varImp(modelAll)
+if (interactive()) View(varImp(modelAll))
+```
+
+```{r}
+# Exhaustive subset selection
+searchResults <- regsubsets(price ~ ., data = housePrice, method = "exhaustive", nvmax = 13)
+searchSummary <- summary(searchResults)
+searchSummary$outmat
+searchSummary$which
+coef(searchResults, 3)
+if (interactive()) View(as.data.frame(searchSummary$outmat))
+```
+
+```{r fig.width=8, fig.height=6}
+# Plot regsubsets metrics
+plot(searchResults)
+plot(searchResults, scale = "adjr2", col = "blue")
+plot(searchResults, scale = "r2", col = "blue")
+plot(searchResults, scale = "Cp", col = "blue")
+searchSummary$rsq
+searchSummary$adjr2
+searchSummary$rss
+searchSummary$cp
+if (interactive()) View(data.frame(R2 = searchSummary$rsq, AdjR2 = searchSummary$adjr2, Cp = searchSummary$cp))
+```
+
+```{r}
+# Subset selection elbow plots
+plot(searchSummary$rsq, type = "b", col = "red", ylab = "R-Squared", xlab = "Number of variables")
+plot(searchSummary$adjr2, type = "b", col = "red", ylab = "adjusted R2", xlab = "Number of variables")
+plot(searchSummary$rss, type = "b", col = "red", ylab = "RSS", xlab = "Number of variables")
+plot(searchSummary$cp, type = "b", col = "red", ylab = "cp", xlab = "Number of variables")
+plot(searchSummary$bic, type = "b", col = "red", ylab = "bic", xlab = "Number of variables")
+if (interactive()) View(data.frame(Vars = 1:length(searchSummary$bic), BIC = searchSummary$bic))
+```
+
+```{r warning=FALSE, message=FALSE}
+# Caret subset selection
+caretSubset <- train(
+  price ~ .,
+  data = housePrice,
+  method = "leapForward",
+  tuneGrid = expand.grid(list(nvmax = c(1:13)))
+)
+summary(caretSubset$finalModel)
+plot(caretSubset, metric = "RMSE")
+plot(caretSubset, metric = "Rsquared")
+plot(caretSubset, metric = "MAE")
+caretSearch <- caretSubset$finalModel
+coef(caretSearch, c(1:4))
+plot(caretSearch, scale = "adjr2", col = "blue")
+if (interactive()) View(caretSubset$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Extract best 3-variable model
+model_3var <- train(price ~ rooms + area + unemployed, data = housePrice, method = "lm")
+summary(model_3var)
+varImp(model_3var)
+
+nvar <- 3
+q <- searchSummary$which[nvar, -1]
+vars <- paste(names(q[q == TRUE]), collapse = "+")
+formula_best <- as.formula(paste("price ~", vars))
+model_prog <- train(formula_best, data = housePrice, method = "lm")
+summary(model_prog)
+varImp(model_prog)
+if (interactive()) View(model_prog$results)
+```
+
+```{r warning=FALSE, message=FALSE}
+# Caret train-test split CV
+set.seed(123)
+selected <- createDataPartition(housePrice$price, p = 0.7, list = FALSE)
+trainData <- housePrice[selected, ]
+testData  <- housePrice[-selected, ]
+
+lrmodel <- train(
+  price ~ .,
+  data = trainData,
+  method = "lm",
+  trControl = trainControl(method = "cv", number = 10)
+)
+summary(lrmodel)
+pred_test <- predict(lrmodel, testData)
+postResample(pred_test, testData$price)
+if (interactive()) View(data.frame(Actual = testData$price, Predicted = pred_test))
+```
+
+---
+
+# Additional Exercises: Insurance & FIFA Datasets
+
+```{r warning=FALSE, message=FALSE}
+# Ex1: Insurance regression model
+if (file.exists("insurance.csv")) {
+  insurance <- read.csv("insurance.csv", stringsAsFactors = TRUE)
+  ins_model <- lm(charges ~ ., data = insurance)
+  print(summary(ins_model))
+  print(varImp(ins_model))
+  ins_sub <- regsubsets(charges ~ ., data = insurance, method = "exhaustive")
+  plot(ins_sub, scale = "adjr2", col = "darkgreen")
+  if (interactive()) View(summary(ins_model)$coefficients)
+}
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex2: FIFA Value regression
+if (file.exists("fifa.csv")) {
+  fifa <- read.csv("fifa.csv", stringsAsFactors = TRUE)
+  fifa$Name <- NULL
+  fifa <- na.omit(fifa)
+  fifa_val_mod <- lm(Value ~ ., data = fifa)
+  print(summary(fifa_val_mod))
+  if (interactive()) View(varImp(fifa_val_mod))
+}
+```
+
+```{r warning=FALSE, message=FALSE}
+# Ex2: FIFA OverallRating regression
+if (exists("fifa")) {
+  fifa_rat_all <- lm(OverallRating ~ ., data = fifa)
+  print(summary(fifa_rat_all))
+  
+  fifa_no_val <- fifa
+  fifa_no_val$Value <- NULL
+  fifa_rat_noval <- lm(OverallRating ~ ., data = fifa_no_val)
+  print(summary(fifa_rat_noval))
+  if (interactive()) View(varImp(fifa_rat_noval))
+}
+```
